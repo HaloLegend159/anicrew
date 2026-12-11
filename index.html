@@ -123,6 +123,18 @@ td select{padding:4px 6px}
 .signin .logo{font-size:34px;margin-bottom:6px}
 .banner{background:#2a2410;border:1px solid #5a4a1a;color:#f5d68a;padding:8px 12px;border-radius:8px;margin-bottom:14px;font-size:13px}
 .empty{color:var(--dim);padding:40px;text-align:center}
+nav a{position:relative}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;text-align:center}
+.fcode{font:800 30px/1.2 ui-monospace,Consolas,monospace;letter-spacing:4px;color:var(--accent2);margin:4px 0 10px}
+.req{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.req:last-child{border:0}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.rec{display:flex;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.rec .n{font-weight:700;font-size:15px}
+.thumb.big{width:80px;height:113px;cursor:pointer}
+.note{background:var(--panel2);border-left:3px solid var(--accent);padding:6px 10px;border-radius:6px;font-size:13px;color:#c9cdd8}
+.edit label.chip{flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--text);padding:5px 11px}
+.recby{background:var(--panel2);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px}
 </style>
 </head>
 <body>
@@ -134,6 +146,7 @@ td select{padding:4px 6px}
       <a href="#browse" data-v="browse">Browse</a>
       <a href="#list" data-v="list">My List</a>
       <a href="#crew" data-v="crew">Crew</a>
+      <a href="#recs" data-v="recs">Recs</a>
       <a href="#io" data-v="io">Import / Export</a>
       <a href="#settings" data-v="settings">Settings</a>
     </nav>
@@ -179,6 +192,7 @@ const state = {
   list: {status:1,sort:"title",dir:1},
   titleLang: localStorage.getItem("ac-titleLang") || "en",
   synCache: new Map(),
+  profile: {}, reqIn: [], reqOut: [], recsIn: [], recsOut: [], recOpen: false, prefillCode: "",
 };
 
 /* ---------- helpers ---------- */
@@ -224,39 +238,123 @@ async function initStore(){
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
-  let unsub = null;
+  const subs = [];
+  const unsubAll = () => subs.splice(0).forEach(f => f());
+  const syncErr = e => toast("Sync error: " + e.message, 5000);
 
   store.signIn = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => toast("Sign-in failed: " + e.message, 5000));
   store.signOut = () => A.signOut(auth);
   const myRef = () => F.doc(db, "users", state.me.uid);
+  const profRef = () => F.doc(db, "profiles", state.me.uid);
+  const meU = () => state.users[state.me.uid] || {};
+
+  // ---- list entries ----
   store.saveEntry = (id, entry) => F.updateDoc(myRef(), {["entries."+id]: entry ? entry : F.deleteField(), updated: Date.now()})
                                     .catch(e => toast("Save failed: " + e.message, 5000));
   store.replaceEntries = (entries) => F.updateDoc(myRef(), {entries, updated: Date.now()});
-  store.setProfile = (p) => F.updateDoc(myRef(), p);
+  store.setProfile = async (p) => { await F.updateDoc(myRef(), p); await F.setDoc(profRef(), p, {merge:true}); };
+
+  // ---- friends ----
+  store.findByCode = async code => {
+    const qs = await F.getDocs(F.query(F.collection(db, "profiles"), F.where("code", "==", code)));
+    return qs.empty ? null : {uid: qs.docs[0].id, ...qs.docs[0].data()};
+  };
+  store.sendRequest = (to, toName) => F.setDoc(F.doc(db, "requests", `${state.me.uid}_${to}`),
+    {from: state.me.uid, to, fromName: meU().name || "", fromPhoto: meU().photo || "", toName: toName || "", created: Date.now()});
+  store.deleteRequest = id => F.deleteDoc(F.doc(db, "requests", id));
+  store.acceptRequest = async req => {
+    const b = F.writeBatch(db);
+    b.update(myRef(), {friends: F.arrayUnion(req.from)});
+    b.update(F.doc(db, "users", req.from), {friends: F.arrayUnion(state.me.uid)});
+    b.delete(F.doc(db, "requests", req.id));
+    const rev = state.reqOut.find(r => r.to === req.from);
+    if(rev) b.delete(F.doc(db, "requests", rev.id));
+    await b.commit();
+  };
+  store.unfriend = async uid => {
+    const b = F.writeBatch(db);
+    b.update(myRef(), {friends: F.arrayRemove(uid)});
+    b.update(F.doc(db, "users", uid), {friends: F.arrayRemove(state.me.uid)});
+    await b.commit();
+  };
+
+  // ---- recommendations ----
+  store.sendRec = (to, animeId, note) => F.setDoc(F.doc(db, "recs", `${state.me.uid}_${to}_${animeId}`),
+    {from: state.me.uid, to, a: Number(animeId), note: note || "", fromName: meU().name || "", toName: state.users[to]?.name || "", created: Date.now()});
+  store.deleteRec = id => F.deleteDoc(F.doc(db, "recs", id));
 
   A.onAuthStateChanged(auth, async user => {
-    if(unsub){ unsub(); unsub = null; }
+    unsubAll();
     if(!user){ state.me = null; state.users = {}; renderWho(); renderSignIn(); return; }
-    state.me = {uid:user.uid};
+    state.me = {uid: user.uid};
     try{
-      const ref = myRef();
-      const snap = await F.getDoc(ref);
+      const name0 = user.displayName || (user.email||"").split("@")[0] || "New member";
+      const snap = await F.getDoc(myRef());
       if(!snap.exists()){
-        await F.setDoc(ref, {name: user.displayName || (user.email||"").split("@")[0] || "New member", photo: user.photoURL || "", entries:{}, created: Date.now(), updated: Date.now()});
+        await F.setDoc(myRef(), {name: name0, photo: user.photoURL || "", entries:{}, friends:[], created: Date.now(), updated: Date.now()});
+      } else if(!Array.isArray(snap.data().friends)){
+        await F.updateDoc(myRef(), {friends: []});
+      }
+      const ps = await F.getDoc(profRef());
+      if(!ps.exists() || !ps.data().code){
+        await F.setDoc(profRef(), {name: snap.exists() ? (snap.data().name || name0) : name0, photo: user.photoURL || "", code: makeCode()}, {merge:true});
       }
     }catch(e){
-      $("#app").innerHTML = `<div class="center"><div class="signin card-box"><h2>No access</h2><p class="muted">${esc(e.message)}</p><p class="muted">If the crew uses an allowlist, ask Kaden to add your email.</p><button class="btn" id="so">Sign out</button></div></div>`;
+      $("#app").innerHTML = `<div class="center"><div class="signin card-box"><h2>No access</h2><p class="muted">${esc(e.message)}</p><p class="muted">If this site uses an allowlist, ask Kaden to add your email.</p><button class="btn" id="so">Sign out</button></div></div>`;
       $("#so").onclick = () => store.signOut();
       return;
     }
-    unsub = F.onSnapshot(F.collection(db, "users"), qs => {
+    const uid = user.uid;
+    let mine = null, friends = {};
+    const merge = () => {
       const u = {};
-      qs.forEach(d => { u[d.id] = {uid:d.id, entries:{}, ...d.data()}; });
+      if(mine) u[uid] = mine;
+      const ok = new Set(mine?.friends || []);
+      for(const k in friends) if(k !== uid && ok.has(k)) u[k] = friends[k];
       state.users = u;
       onUsersChanged();
-    }, e => toast("Sync error: " + e.message, 5000));
+    };
+    subs.push(F.onSnapshot(myRef(), d => { mine = {uid, entries:{}, friends:[], ...d.data()}; merge(); }, syncErr));
+    subs.push(F.onSnapshot(F.query(F.collection(db, "users"), F.where("friends", "array-contains", uid)), qs => {
+      friends = {}; qs.forEach(d => { friends[d.id] = {uid: d.id, entries:{}, ...d.data()}; }); merge();
+    }, syncErr));
+    subs.push(F.onSnapshot(profRef(), d => { state.profile = d.data() || {}; onSocialChanged(); }, syncErr));
+    const listen = (coll, field, key) => subs.push(F.onSnapshot(
+      F.query(F.collection(db, coll), F.where(field, "==", uid)),
+      qs => { state[key] = qs.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => (b.created||0) - (a.created||0)); onSocialChanged(); },
+      syncErr));
+    listen("requests", "to", "reqIn");
+    listen("requests", "from", "reqOut");
+    listen("recs", "to", "recsIn");
+    listen("recs", "from", "recsOut");
   });
 }
+
+function makeCode(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = ""; for(let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+function onSocialChanged(){
+  updateBadges();
+  const v = (location.hash.slice(1) || "browse").split("/")[0];
+  if(state.me && (v === "crew" || v === "recs") && !busyTyping()) route();
+  refreshModal();
+}
+function updateBadges(){
+  const set = (v, n) => { const a = document.querySelector(`#nav a[data-v="${v}"]`); if(!a) return;
+    let b = a.querySelector(".badge"); if(!n){ b?.remove(); return; }
+    if(!b){ b = document.createElement("b"); b.className = "badge"; a.appendChild(b); } b.textContent = n; };
+  set("crew", state.reqIn.length);
+  set("recs", state.recsIn.length);
+}
+function recByNames(e){ return (e?.rb || []).map(r => state.users[r.uid]?.name || r.name || "a friend"); }
+function recByHTML(e){
+  if(!e?.rb?.length) return "";
+  return e.rb.map(r => `<div class="recby">Recommended to you by <b>${esc(state.users[r.uid]?.name || r.name || "a friend")}</b>${r.note ? `: “${esc(r.note)}”` : ""}<span class="muted" style="font-size:11.5px"> · ${r.at ? new Date(r.at).toLocaleDateString() : ""}</span></div>`).join("");
+}
+function friendIds(){ return (state.me && state.users[state.me.uid]?.friends) || []; }
+function friendsList(){ return friendIds().map(id => state.users[id]).filter(Boolean).sort((a,b) => (a.name||"").localeCompare(b.name||"")); }
 
 function onUsersChanged(){
   // crew score aggregation
@@ -272,9 +370,10 @@ function onUsersChanged(){
   renderWho();
   // on Browse just redraw the grid so the search box keeps focus and filters stay put
   const v = (location.hash.slice(1) || "browse").split("/")[0];
-  if(v === "browse" && $("#grid")) drawGrid(); else route();
+  if(v === "browse" && $("#grid")) drawGrid(); else if(!busyTyping()) route();
   refreshModal();
 }
+function busyTyping(){ const a = document.activeElement; return !!(a && a.closest && a.closest("#app") && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type === "text"))); }
 
 function crewScore(id){ const c = state.crew.get(+id); return c && c.n ? c.sum/c.n : 0; }
 
@@ -312,12 +411,12 @@ function removeEntry(id){
 /* =========================================================
    ROUTING / TOP BAR
    ========================================================= */
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { closeModal(); route(); });
 function route(){
   if(!state.me){ if(store.mode==="firebase") renderSignIn(); return; }
   const [v, arg] = (location.hash.slice(1) || "browse").split("/");
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v || (v==="user" && a.dataset.v==="crew") || (v==="compare" && a.dataset.v==="crew")));
-  const views = {browse:renderBrowse, list:()=>renderList(state.me.uid), user:()=>renderList(arg), crew:renderCrew, compare:()=>renderCompare(arg), io:renderIO, settings:renderSettings};
+  const views = {browse:renderBrowse, list:()=>renderList(state.me.uid), user:()=>renderList(arg), crew:renderCrew, recs:renderRecs, add:()=>{ state.prefillCode = (arg||"").toUpperCase(); location.hash = "#crew"; }, compare:()=>renderCompare(arg), io:renderIO, settings:renderSettings};
   (views[v] || renderBrowse)();
 }
 function renderWho(){
@@ -471,7 +570,7 @@ function rowHTML({id,e,a}, mine){
   const scoreSel = `<select data-f="sc" data-id="${id}"><option value="0">–</option>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<option ${e.sc===n?"selected":""}>${n}</option>`).join("")}</select>`;
   const statusSel = `<select data-f="s" data-id="${id}">${STATUS_ORDER.map(s=>`<option value="${s}" ${e.s===s?"selected":""}>${STATUS[s]}</option>`).join("")}</select>`;
   return `<tr>
-    <td><div class="tcell" data-open="${id}"><div class="thumb" style="background-image:url('${esc(imgOf(a))}')"></div><span class="n">${esc(titleOf(a, e.t))}</span></div></td>
+    <td><div class="tcell" data-open="${id}"><div class="thumb" style="background-image:url('${esc(imgOf(a))}')"></div><span><span class="n">${esc(titleOf(a, e.t))}</span>${e.rb?.length ? `<br><span class="muted" style="font-size:11.5px">Rec'd by ${esc(recByNames(e).join(", "))}</span>` : ""}</span></div></td>
     <td class="muted">${esc(a?.ty||"")}</td><td class="muted">${a?.y||""}</td>
     <td>${mine ? `<div class="epbox"><input type="number" min="0" ${total?`max="${total}"`:""} value="${e.ep||0}" data-f="ep" data-id="${id}"><span class="muted">/ ${total||"?"}</span><button class="btn sm" data-plus="${id}">+1</button></div>` : `${e.ep||0} / ${total||"?"}`}</td>
     <td>${mine ? scoreSel : (e.sc || "–")}</td>
@@ -492,25 +591,122 @@ function userStats(u){
   return {total:es.length, mean: scored.length ? scored.reduce((n,e)=>n+e.sc,0)/scored.length : 0, eps, counts};
 }
 function renderCrew(){
-  const users = Object.values(state.users).sort((a,b)=>(a.uid===state.me.uid?-1:b.uid===state.me.uid?1:(a.name||"").localeCompare(b.name||"")));
+  if(store.mode === "local"){
+    $("#app").innerHTML = `<h2>Crew</h2><div class="banner">Friends need Firebase. Add your Firebase config to index.html (step 6–7 in the README) and this tab lights up.</div>`;
+    return;
+  }
+  const me = state.users[state.me.uid] || {};
+  const code = state.profile?.code || "…";
+  const link = location.origin + location.pathname + "#add/" + code;
+  const prefill = state.prefillCode || ""; state.prefillCode = "";
+  const people = [me, ...friendsList()].filter(u => u.uid);
   $("#app").innerHTML = `<h2>Crew</h2>
-    ${store.mode==="local" ? `<div class="banner">Local mode — connect Firebase to see your friends here.</div>` : `<p class="muted" style="margin-top:-6px">Everyone who signs in to this site shows up here.</p>`}
-    <div class="fgrid">${users.map(u=>{
-      const s = userStats(u), me = u.uid===state.me.uid;
-      const bar = STATUS_ORDER.map(st=>s.counts[st]?`<div style="flex:${s.counts[st]};background:${STATUS_COLOR[st]}" title="${STATUS[st]}: ${s.counts[st]}"></div>`:"").join("");
+    <div class="two">
+      <div class="card-box">
+        <h3>Your friend code</h3>
+        <div class="fcode">${esc(code)}</div>
+        <div class="row"><button class="btn sm" id="cp-code">Copy code</button><button class="btn sm" id="cp-link">Copy invite link</button></div>
+        <p class="muted" style="font-size:12px;margin-bottom:0">Friends can see your list and send you recommendations. Nobody else can.</p>
+      </div>
+      <div class="card-box">
+        <h3>Add a friend</h3>
+        <div class="row"><input type="text" id="fc" placeholder="Their friend code" maxlength="6" value="${esc(prefill)}" style="text-transform:uppercase;width:150px"><button class="btn pri" id="addf">Send request</button></div>
+        <div id="addmsg" class="muted" style="margin-top:8px;font-size:13px"></div>
+        ${state.reqIn.length ? `<h3 style="margin-top:14px">Friend requests</h3>${state.reqIn.map(r => `
+          <div class="req">${avatar({name:r.fromName, photo:r.fromPhoto})}<span style="flex:1"><b>${esc(r.fromName)}</b> wants to be friends</span>
+          <button class="btn sm pri" data-accept="${esc(r.id)}">Accept</button><button class="btn sm" data-delreq="${esc(r.id)}">Decline</button></div>`).join("")}` : ""}
+        ${state.reqOut.length ? `<h3 style="margin-top:14px">Sent</h3>${state.reqOut.map(r => `
+          <div class="req"><span style="flex:1" class="muted">Waiting on <b>${esc(r.toName || "someone")}</b></span><button class="btn sm" data-delreq="${esc(r.id)}">Cancel</button></div>`).join("")}` : ""}
+      </div>
+    </div>
+    <h2 style="margin-top:24px">Friends <span class="muted" style="font-size:13px;font-weight:400">(${people.length - 1})</span></h2>
+    <div class="fgrid">${people.map(u => {
+      const s = userStats(u), isMe = u.uid === state.me.uid;
+      const bar = STATUS_ORDER.map(st => s.counts[st] ? `<div style="flex:${s.counts[st]};background:${STATUS_COLOR[st]}" title="${STATUS[st]}: ${s.counts[st]}"></div>` : "").join("");
       return `<div class="fcard">
-        <div class="top">${avatar(u)}<div><div class="nm">${esc(u.name)}${me?' <span class="chip">you</span>':""}</div><div class="muted" style="font-size:12px">${s.total} anime</div></div></div>
+        <div class="top">${avatar(u)}<div><div class="nm">${esc(u.name)}${isMe ? ' <span class="chip">you</span>' : ""}</div><div class="muted" style="font-size:12px">${s.total} anime</div></div></div>
         <div class="bars">${bar}</div>
-        <div class="stats"><div><b>${s.counts[2]||0}</b><span>Completed</span></div><div><b>${s.mean?s.mean.toFixed(2):"–"}</b><span>Mean score</span></div><div><b>${fmtNum(s.eps)}</b><span>Episodes</span></div></div>
-        <div class="row"><a class="btn sm" href="${me?"#list":"#user/"+u.uid}">View list</a>${me?"":`<a class="btn sm" href="#compare/${u.uid}">Compare</a>`}</div>
-      </div>`;}).join("")}</div>
-    ${users.length > 1 ? crewTopHTML() : ""}`;
+        <div class="stats"><div><b>${s.counts[2]||0}</b><span>Completed</span></div><div><b>${s.mean ? s.mean.toFixed(2) : "–"}</b><span>Mean score</span></div><div><b>${fmtNum(s.eps)}</b><span>Episodes</span></div></div>
+        <div class="row"><a class="btn sm" href="${isMe ? "#list" : "#user/" + u.uid}">View list</a>${isMe ? "" : `<a class="btn sm" href="#compare/${u.uid}">Compare</a><button class="btn sm" style="margin-left:auto;color:var(--bad)" data-unfriend="${u.uid}">Remove</button>`}</div>
+      </div>`; }).join("")}</div>
+    ${people.length < 2 ? `<p class="muted">No friends yet — send someone your invite link.</p>` : crewTopHTML()}`;
+
+  const copy = (t, m) => navigator.clipboard.writeText(t).then(() => toast(m), () => prompt("Copy this:", t));
+  $("#cp-code").onclick = () => copy(code, "Code copied");
+  $("#cp-link").onclick = () => copy(link, "Invite link copied");
+  const go = async () => {
+    const msg = $("#addmsg"), c = $("#fc").value.trim().toUpperCase();
+    if(c.length !== 6){ msg.textContent = "Friend codes are 6 characters."; return; }
+    if(c === code){ msg.textContent = "That's your own code."; return; }
+    msg.textContent = "Looking…";
+    try{
+      const p = await store.findByCode(c);
+      if(!p){ msg.textContent = "No one has that code. Double-check it."; return; }
+      if(friendIds().includes(p.uid)){ msg.textContent = `You're already friends with ${p.name}.`; return; }
+      const inc = state.reqIn.find(r => r.from === p.uid);
+      if(inc){ await store.acceptRequest(inc); toast(`You and ${p.name} are now friends`); return; }
+      if(state.reqOut.find(r => r.to === p.uid)){ msg.textContent = `Request to ${p.name} is already pending.`; return; }
+      await store.sendRequest(p.uid, p.name);
+      $("#fc").value = ""; toast(`Request sent to ${p.name}`);
+    }catch(e){ msg.textContent = "Error: " + e.message; }
+  };
+  $("#addf").onclick = go;
+  $("#fc").onkeydown = e => { if(e.key === "Enter") go(); };
+  if(prefill) $("#addmsg").textContent = "Invite code filled in — hit Send request.";
 }
 function crewTopHTML(){
   const top = [...state.crew.entries()].filter(([,c])=>c.n>=2).map(([id,c])=>({id,avg:c.sum/c.n,n:c.n})).sort((a,b)=>b.avg-a.avg||b.n-a.n).slice(0,24);
   if(!top.length) return "";
-  return `<h2 style="margin-top:28px">Crew favorites <span class="muted" style="font-size:13px;font-weight:400">(scored by 2+ people)</span></h2>
+  return `<h2 style="margin-top:28px">Crew favorites <span class="muted" style="font-size:13px;font-weight:400">(scored by 2+ of you)</span></h2>
     <div class="grid">${top.map(t=>anime(t.id)).filter(Boolean).map(cardHTML).join("")}</div>`;
+}
+
+function renderRecs(){
+  if(store.mode === "local"){
+    $("#app").innerHTML = `<h2>Recommendations</h2><div class="banner">Recommendations need Firebase and friends. Set up Firebase (README steps 6–7) first.</div>`;
+    return;
+  }
+  const mine = myEntries();
+  const ago = t => { const d = Math.floor((Date.now() - (t||0)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
+  $("#app").innerHTML = `<h2>Recommended to you</h2>
+    ${state.recsIn.length ? `<div class="recs">${state.recsIn.map(r => {
+      const a = anime(r.a), e = mine[r.a];
+      return `<div class="rec">
+        <div class="thumb big" data-open="${r.a}" style="background-image:url('${esc(imgOf(a))}')"></div>
+        <div style="flex:1;min-width:0">
+          <div class="n" data-open="${r.a}" style="cursor:pointer">${esc(titleOf(a, "Anime #" + r.a))}</div>
+          <div class="muted" style="font-size:12px">${esc(a?.ty||"")}${a?.ep ? ` · ${a.ep} ep` : ""}${a?.sc ? ` · MAL ${a.sc.toFixed(2)}` : ""}</div>
+          <div style="margin:6px 0"><b>${esc(r.fromName)}</b> <span class="muted">· ${ago(r.created)}</span></div>
+          ${r.note ? `<div class="note">“${esc(r.note)}”</div>` : ""}
+          <div class="row" style="margin-top:8px">
+            ${e ? `<span class="s${e.s}" style="font-size:12px">Already on your list: ${STATUS[e.s]}</span><button class="btn sm" data-recadd="${esc(r.id)}" data-a="${r.a}">Got it</button>`
+                : `<button class="btn sm pri" data-recadd="${esc(r.id)}" data-a="${r.a}">Add to Plan to Watch</button><button class="btn sm" data-recdel="${esc(r.id)}">Dismiss</button>`}
+          </div>
+        </div></div>`; }).join("")}</div>`
+      : `<div class="empty">No recommendations right now. When a friend recommends something, it shows up here.</div>`}
+    <h2 style="margin-top:28px">You recommended</h2>
+    ${state.recsOut.length ? `<div class="card-box" style="padding:4px 8px"><table><tbody>${state.recsOut.map(r => {
+      const a = anime(r.a), theirs = state.users[r.to]?.entries?.[r.a];
+      return `<tr><td><span class="tcell" data-open="${r.a}"><div class="thumb" style="background-image:url('${esc(imgOf(a))}')"></div><span class="n">${esc(titleOf(a, "Anime #" + r.a))}</span></span></td>
+        <td>to <b>${esc(state.users[r.to]?.name || r.toName)}</b></td>
+        <td class="muted">${theirs ? `<span class="s${theirs.s}">${STATUS[theirs.s]}</span>` : "Not added yet"}</td>
+        <td class="muted">${ago(r.created)}</td>
+        <td style="text-align:right"><button class="btn sm" data-recdel="${esc(r.id)}">Unsend</button></td></tr>`; }).join("")}</tbody></table></div>`
+      : `<div class="muted">Open any anime and hit <b>Recommend</b> to send it to friends.</div>`}`;
+}
+
+function recommendPanelHTML(id){
+  const fl = friendsList();
+  if(store.mode === "local" || !fl.length) return "";
+  const sent = new Set(state.recsOut.filter(r => r.a === id).map(r => r.to));
+  if(!state.recOpen) return `<button class="btn sm" id="rec-open" style="margin-top:10px">Recommend to friends</button>`;
+  return `<div class="edit" id="rec-panel"><b>Recommend to:</b>
+    <div class="row" style="margin:8px 0">${fl.map(f => {
+      const has = f.entries?.[id], done = sent.has(f.uid);
+      return `<label class="chip" style="cursor:${has||done?"default":"pointer"};opacity:${has||done?.55:1}"><input type="checkbox" class="rec-to" value="${f.uid}" ${has||done?"disabled":""}> ${esc(f.name)}${done?" (sent)":has?" (on their list)":""}</label>`;
+    }).join("")}</div>
+    <input type="text" id="rec-note" maxlength="300" placeholder="Why should they watch it? (optional)" style="width:100%">
+    <div class="row" style="margin-top:8px;justify-content:flex-end"><button class="btn sm" id="rec-cancel">Cancel</button><button class="btn sm pri" id="rec-send">Send</button></div></div>`;
 }
 
 function renderCompare(uid){
@@ -581,7 +777,8 @@ function renderIO(){
       if(!parsed.length) throw new Error("No anime entries found in that file.");
       const mode = document.querySelector('input[name=mode]:checked').value;
       const base = mode === "replace" ? {} : {...myEntries()};
-      for(const p of parsed) base[p.id] = p.e;
+      const old = myEntries();
+      for(const p of parsed){ const rb = old[p.id]?.rb; base[p.id] = rb ? {...p.e, rb} : p.e; }  // keep who recommended it
       const missing = parsed.filter(p=>!anime(p.id)).length;
       state.ioMsg = `<span style="color:var(--good)">Imported ${parsed.length} anime.</span>${missing?` ${missing} aren't in the catalog yet (re-run build_catalog.py) — they're kept with their titles.`:""}`;
       await store.replaceEntries(base);
@@ -660,7 +857,7 @@ function buildMalXml(u, overwrite){
     <my_times_watched>${e.rw||0}</my_times_watched>
     <my_rewatch_value></my_rewatch_value>
     <my_priority>LOW</my_priority>
-    <my_tags>${cdata("")}</my_tags>
+    <my_tags>${cdata(e.rb?.length ? "Recommended by " + recByNames(e).join(" and ") : "")}</my_tags>
     <my_rewatching>0</my_rewatching>
     <my_rewatching_ep>0</my_rewatching_ep>
     <my_discuss>1</my_discuss>
@@ -710,7 +907,7 @@ function renderSettings(){
    ANIME DETAIL MODAL
    ========================================================= */
 let modalId = null;
-function openAnime(id){ modalId = +id; drawModal(); loadSynopsis(+id); }
+function openAnime(id){ modalId = +id; state.recOpen = false; drawModal(); loadSynopsis(+id); }
 function closeModal(){ modalId = null; $("#modal-root").innerHTML = ""; }
 function refreshModal(){
   if(modalId == null) return;
@@ -747,7 +944,7 @@ function drawModal(){
         <div class="syn">${syn === undefined ? `<span class="muted">Loading synopsis…</span>` : esc(syn || "No synopsis available.")}</div>
 
         <div class="edit">
-          ${e ? `<div class="grid2">
+          ${e ? `${recByHTML(e)}${e.rb?.length ? '<div style="height:10px"></div>' : ""}<div class="grid2">
             <label>Status<select data-f="s" data-id="${id}">${STATUS_ORDER.map(s=>`<option value="${s}" ${e.s===s?"selected":""}>${STATUS[s]}</option>`).join("")}</select></label>
             <label>Score<select data-f="sc" data-id="${id}"><option value="0">–</option>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<option ${e.sc===n?"selected":""}>${n}</option>`).join("")}</select></label>
             <label>Episodes<div class="epbox"><input type="number" min="0" ${total?`max="${total}"`:""} value="${e.ep||0}" data-f="ep" data-id="${id}"><span class="muted">/ ${total||"?"}</span><button class="btn sm" data-plus="${id}">+1</button></div></label>
@@ -760,11 +957,22 @@ function drawModal(){
           : `<div class="row"><b>Add to my list:</b>${STATUS_ORDER.map(s=>`<button class="btn sm" data-add="${id}" data-s="${s}">${STATUS[s]}</button>`).join("")}</div>`}
         </div>
 
+        ${state.recsIn.filter(r=>r.a===id).map(r=>`<div class="recby"><b>${esc(r.fromName)}</b> recommended this${r.note?`: “${esc(r.note)}”`:""}</div>`).join("")}
+        ${recommendPanelHTML(id)}
         ${people.length ? `<div class="crewlist"><h3>Crew</h3>${people.map(p=>`<div class="cr">${avatar(p.u)}<span style="flex:1">${esc(p.u.name)}</span><span class="s${p.s}" style="font-size:12px">${STATUS[p.s]}${p.s!==2&&p.ep?` · ep ${p.ep}`:""}</span><b style="width:28px;text-align:right">${p.sc||"–"}</b></div>`).join("")}</div>` : ""}
       </div>
     </div></div></div>`;
   $("#mbg").scrollTop = keepScroll;
   $("#mx").onclick = closeModal;
+  const ro = $("#rec-open"); if(ro) ro.onclick = () => { state.recOpen = true; drawModal(); };
+  const rc = $("#rec-cancel"); if(rc) rc.onclick = () => { state.recOpen = false; drawModal(); };
+  const rs = $("#rec-send"); if(rs) rs.onclick = async () => {
+    const to = [...document.querySelectorAll(".rec-to:checked")].map(x => x.value);
+    if(!to.length){ toast("Pick at least one friend"); return; }
+    const note = $("#rec-note").value.trim();
+    try{ await Promise.all(to.map(t => store.sendRec(t, id, note))); toast(`Recommended to ${to.length} friend${to.length>1?"s":""}`); state.recOpen = false; drawModal(); }
+    catch(e){ toast("Couldn't send: " + e.message, 5000); }
+  };
   $("#mbg").onclick = ev => { if(ev.target.id === "mbg") closeModal(); };
 }
 async function loadSynopsis(id){
@@ -789,6 +997,25 @@ document.addEventListener("click", e => {
   if(plus){ const id = plus.dataset.plus; updateEntry(id, {ep: (myEntries()[id]?.ep||0) + 1}); return; }
   const add = e.target.closest("[data-add]");
   if(add){ const id = +add.dataset.add; updateEntry(id, {s: +add.dataset.s, sc:0, ep:0}); toast(`Added to ${STATUS[+add.dataset.s]}`); return; }
+  const acc = e.target.closest("[data-accept]");
+  if(acc){ const r = state.reqIn.find(x => x.id === acc.dataset.accept); if(r) store.acceptRequest(r).then(()=>toast(`You and ${r.fromName} are now friends`)).catch(err=>toast(err.message,5000)); return; }
+  const dr = e.target.closest("[data-delreq]");
+  if(dr){ store.deleteRequest(dr.dataset.delreq).catch(err=>toast(err.message,5000)); return; }
+  const uf = e.target.closest("[data-unfriend]");
+  if(uf){ const f = state.users[uf.dataset.unfriend]; if(confirm(`Remove ${f?.name||"this friend"}? You'll stop seeing each other's lists.`)) store.unfriend(uf.dataset.unfriend).catch(err=>toast(err.message,5000)); return; }
+  const ra = e.target.closest("[data-recadd]");
+  if(ra){
+    const r = state.recsIn.find(x => x.id === ra.dataset.recadd); const a = +ra.dataset.a;
+    const cur = myEntries()[a];
+    const rec = r ? {uid: r.from, name: r.fromName || "", note: r.note || "", at: r.created || Date.now()} : null;
+    const rb = [...(cur?.rb || []).filter(x => !rec || x.uid !== rec.uid), ...(rec ? [rec] : [])];
+    updateEntry(a, cur ? {rb} : {s:6, sc:0, ep:0, rb});
+    store.deleteRec(ra.dataset.recadd);
+    toast(cur ? `Saved: recommended by ${rec?.name || "a friend"}` : "Added to Plan to Watch");
+    return;
+  }
+  const rd = e.target.closest("[data-recdel]");
+  if(rd){ store.deleteRec(rd.dataset.recdel).catch(err=>toast(err.message,5000)); return; }
   const rm = e.target.closest("[data-remove]");
   if(rm && confirm("Remove this anime from your list?")){ removeEntry(rm.dataset.remove); closeModal(); }
 });
