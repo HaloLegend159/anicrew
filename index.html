@@ -941,7 +941,7 @@ function drawModal(){
           <div class="bs"><b>${fmtNum(a?.m)}</b><span>Members</span></div>
           <div class="bs"><b style="color:var(--good)">${cs ? cs.toFixed(1) : "–"}</b><span>Crew · ${c?.n||0} scored</span></div>
         </div>
-        <div class="syn">${syn === undefined ? `<span class="muted">Loading synopsis…</span>` : esc(syn || "No synopsis available.")}</div>
+        <div class="syn">${syn === undefined ? `<span class="muted">Loading synopsis…</span>` : (syn ? esc(syn) : `<span class="muted">Synopsis unavailable right now. <a href="https://myanimelist.net/anime/${id}" target="_blank" rel="noopener">Read it on MAL ↗</a></span>`)}</div>
 
         <div class="edit">
           ${e ? `${recByHTML(e)}${e.rb?.length ? '<div style="height:10px"></div>' : ""}<div class="grid2">
@@ -978,7 +978,8 @@ function drawModal(){
 async function loadSynopsis(id){
   if(state.synCache.has(id)) return;
   try{
-    const r = await fetch(`https://api.jikan.moe/v4/anime/${id}`);
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);  // give up if Jikan is down
+    const r = await fetch(`https://api.jikan.moe/v4/anime/${id}`, {signal: ctl.signal}); clearTimeout(to);
     if(!r.ok) throw 0;
     const d = (await r.json()).data;
     state.synCache.set(id, (d.synopsis || "").replace(/\[Written by MAL Rewrite\]/g,"").trim());
@@ -996,7 +997,7 @@ document.addEventListener("click", e => {
   const plus = e.target.closest("[data-plus]");
   if(plus){ const id = plus.dataset.plus; updateEntry(id, {ep: (myEntries()[id]?.ep||0) + 1}); return; }
   const add = e.target.closest("[data-add]");
-  if(add){ const id = +add.dataset.add; updateEntry(id, {s: +add.dataset.s, sc:0, ep:0}); toast(`Added to ${STATUS[+add.dataset.s]}`); return; }
+  if(add){ const id = +add.dataset.add; updateEntry(id, {s: +add.dataset.s}); toast(`Added to ${STATUS[+add.dataset.s]}`); return; }
   const acc = e.target.closest("[data-accept]");
   if(acc){ const r = state.reqIn.find(x => x.id === acc.dataset.accept); if(r) store.acceptRequest(r).then(()=>toast(`You and ${r.fromName} are now friends`)).catch(err=>toast(err.message,5000)); return; }
   const dr = e.target.closest("[data-delreq]");
