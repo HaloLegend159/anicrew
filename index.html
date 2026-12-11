@@ -134,6 +134,10 @@ nav a{position:relative}
 .thumb.big{width:80px;height:113px;cursor:pointer}
 .note{background:var(--panel2);border-left:3px solid var(--accent);padding:6px 10px;border-radius:6px;font-size:13px;color:#c9cdd8}
 .edit label.chip{flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--text);padding:5px 11px}
+.datebox{display:flex;gap:6px;align-items:center}
+.datebox input{flex:1;min-width:0}
+.datebox .btn{white-space:nowrap}
+.unk{flex:1;padding:7px 10px;border:1px dashed var(--line);border-radius:8px;color:var(--dim);font-size:13px}
 .recby{background:var(--panel2);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px}
 </style>
 </head>
@@ -391,8 +395,11 @@ function updateEntry(id, patch){
   if(patch.s === 2){ if(total) e.ep = total; if(!e.fd) e.fd = today(); if(!e.sd) e.sd = today(); }
   if(patch.ep !== undefined){
     e.ep = Math.max(0, total ? Math.min(total, patch.ep) : patch.ep);
-    if(e.ep > 0 && (e.s === 6 || e.s === undefined)){ e.s = 1; if(!e.sd) e.sd = today(); }
-    if(total && e.ep >= total && e.s === 1){ e.s = 2; if(!e.fd) e.fd = today(); toast(`Marked "${titleOf(a)}" as Completed`); }
+    if(total && e.ep >= total && e.s !== 2){
+      // watched every episode -> Completed (from Watching, Plan to Watch, On-Hold or Dropped)
+      e.s = 2; if(!e.sd) e.sd = today(); if(!e.fd) e.fd = today();
+      toast(`All ${total} episodes watched: marked "${titleOf(a)}" as Completed`);
+    } else if(e.ep > 0 && (e.s === 6 || e.s === undefined)){ e.s = 1; if(!e.sd) e.sd = today(); }
   }
   if(!a && !e.t && patch.t) e.t = patch.t;
   // optimistic local update so the UI feels instant
@@ -827,12 +834,14 @@ function parseMalXml(text){
     const date = d => (d && d !== "0000-00-00" && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : "";
     const e = {s, sc: parseInt(g("my_score"))||0, ep: parseInt(g("my_watched_episodes"))||0, u: Date.now()};
     const sd = date(g("my_start_date")), fd = date(g("my_finish_date")), rw = parseInt(g("my_times_watched"))||0, notes = g("my_comments");
-    if(sd) e.sd = sd; if(fd) e.fd = fd; if(rw) e.rw = rw; if(notes) e.n = notes;
+    if(sd) e.sd = sd; else if(s !== 6) e.sd = "unknown";
+    if(fd) e.fd = fd; else if(s === 2) e.fd = "unknown"; if(rw) e.rw = rw; if(notes) e.n = notes;
     if(!anime(id)) e.t = g("series_title");
     out.push({id, e});
   }
   return out;
 }
+function malDate(d){ return /^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d : "0000-00-00"; }
 function buildMalXml(u, overwrite){
   const cdata = s => `<![CDATA[${String(s||"").replace(/]]>/g,"]]]]><![CDATA[>")}]]>`;
   const entries = Object.entries(u.entries||{});
@@ -846,8 +855,8 @@ function buildMalXml(u, overwrite){
     <series_episodes>${a?.ep || 0}</series_episodes>
     <my_id>0</my_id>
     <my_watched_episodes>${e.ep||0}</my_watched_episodes>
-    <my_start_date>${e.sd || "0000-00-00"}</my_start_date>
-    <my_finish_date>${e.fd || "0000-00-00"}</my_finish_date>
+    <my_start_date>${malDate(e.sd)}</my_start_date>
+    <my_finish_date>${malDate(e.fd)}</my_finish_date>
     <my_rated></my_rated>
     <my_score>${e.sc||0}</my_score>
     <my_storage></my_storage>
@@ -909,20 +918,68 @@ function renderSettings(){
 let modalId = null;
 function openAnime(id){ modalId = +id; state.recOpen = false; drawModal(); loadSynopsis(+id); }
 function closeModal(){ modalId = null; $("#modal-root").innerHTML = ""; }
+// The pop-up is only fully rebuilt when its layout must change (added/removed from list,
+// a date switched to/from Unknown, the Recommend box opened). Everything else is patched
+// in place, so a box you're typing in never loses focus.
+function modalShape(){
+  const e = myEntries()[modalId];
+  return [!!e, e?.sd === "unknown", e?.fd === "unknown", e?.rb?.length || 0, state.recOpen, friendsList().length > 0].join("|");
+}
 function refreshModal(){
-  if(modalId == null) return;
+  if(modalId == null || !$("#mbg")) return;
+  if(modalShape() === state.modalShape){ patchModal(); return; }
   const ae = document.activeElement;
-  if(ae && ae.closest && ae.closest(".modal") && (ae.tagName === "TEXTAREA" || ae.type === "text")) return; // don't wipe typing
+  if(ae && ae.closest && ae.closest(".modal") && /^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName)){
+    // user is mid-edit: rebuild once they leave the field
+    ae.addEventListener("blur", () => setTimeout(refreshModal, 0), {once: true});
+    patchModal();
+    return;
+  }
   drawModal();
+}
+function patchModal(){
+  const id = modalId, e = myEntries()[id];
+  const set = (sel, html) => { const el = $(sel); if(el && el.innerHTML !== html) el.innerHTML = html; };
+  set("#m-scores", scoresHTML(id));
+  set("#m-crew", crewHTML(id));
+  set("#m-recin", recInHTML(id));
+  if(!e) return;
+  document.querySelectorAll(".modal [data-f]").forEach(el => {
+    if(el === document.activeElement) return;   // never touch the field being edited
+    const f = el.dataset.f;
+    const v = f === "s" ? String(e.s) : f === "sc" ? String(e.sc || 0) : (f === "ep" || f === "rw") ? String(e[f] || 0) : (e[f] || "");
+    if(el.value !== v) el.value = v;
+  });
+}
+function scoresHTML(id){
+  const a = anime(id), c = state.crew.get(id), cs = crewScore(id);
+  return `<div class="bs"><b style="color:var(--blue)">${a?.sc ? a.sc.toFixed(2) : "–"}</b><span>MAL · ${fmtNum(a?.sb)} users</span></div>
+    <div class="bs"><b>${a?.r ? "#"+a.r : "–"}</b><span>Ranked</span></div>
+    <div class="bs"><b>${fmtNum(a?.m)}</b><span>Members</span></div>
+    <div class="bs"><b style="color:var(--good)">${cs ? cs.toFixed(1) : "–"}</b><span>Crew · ${c?.n||0} scored</span></div>`;
+}
+function crewHTML(id){
+  const c = state.crew.get(id);
+  const people = (c?.people || []).map(p => ({...p, u: state.users[p.uid]})).filter(p=>p.u).sort((x,y)=>(y.sc||0)-(x.sc||0));
+  return people.length ? `<div class="crewlist"><h3>Crew</h3>${people.map(p=>`<div class="cr">${avatar(p.u)}<span style="flex:1">${esc(p.u.name)}</span><span class="s${p.s}" style="font-size:12px">${STATUS[p.s]}${p.s!==2&&p.ep?` · ep ${p.ep}`:""}</span><b style="width:28px;text-align:right">${p.sc||"–"}</b></div>`).join("")}</div>` : "";
+}
+function recInHTML(id){
+  return state.recsIn.filter(r=>r.a===id).map(r=>`<div class="recby"><b>${esc(r.fromName)}</b> recommended this${r.note?`: “${esc(r.note)}”`:""}</div>`).join("");
+}
+function synHTML(id){
+  const syn = state.synCache.get(id);
+  return syn === undefined ? `<span class="muted">Loading synopsis…</span>` : (syn ? esc(syn) : `<span class="muted">Synopsis unavailable right now. <a href="https://myanimelist.net/anime/${id}" target="_blank" rel="noopener">Read it on MAL ↗</a></span>`);
+}
+function dateFieldHTML(label, f, e, id){
+  if(e[f] === "unknown") return `<label>${label}<div class="datebox"><span class="unk">Unknown</span><button class="btn sm" data-setdate="${f}" data-id="${id}">Set date</button></div></label>`;
+  return `<label>${label}<div class="datebox"><input type="date" value="${e[f]||""}" data-f="${f}" data-id="${id}"><button class="btn sm" data-unk="${f}" data-id="${id}" title="I don't remember the date">Unknown</button></div></label>`;
 }
 function drawModal(){
   const id = modalId, a = anime(id), e = myEntries()[id];
-  const c = state.crew.get(id), cs = crewScore(id);
   const title = titleOf(a, e?.t);
   const alt = a ? [a.t, a.e, a.j].filter(x => x && x !== title).join(" · ") : "";
-  const syn = state.synCache.get(id);
-  const people = (c?.people || []).map(p => ({...p, u: state.users[p.uid]})).filter(p=>p.u).sort((x,y)=>(y.sc||0)-(x.sc||0));
   const total = a?.ep || 0;
+  state.modalShape = modalShape();
   const keepScroll = $("#mbg")?.scrollTop || 0;
   $("#modal-root").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
     <button class="mx" id="mx">×</button>
@@ -935,13 +992,8 @@ function drawModal(){
         ${a ? `<div class="chips">
           ${[a.ty, a.ep?a.ep+" episodes":"", AIR[a.st], a.se&&a.y?`${a.se[0].toUpperCase()+a.se.slice(1)} ${a.y}`:(a.y||""), a.rt, ...(a.stu||[])].filter(Boolean).map(x=>`<span class="chip">${esc(x)}</span>`).join("")}
         </div><div class="chips">${(a.g||[]).map(g=>`<span class="chip" style="color:var(--accent2)">${esc(g)}</span>`).join("")}</div>` : `<p class="muted">Not in the catalog yet — re-run build_catalog.py.</p>`}
-        <div class="bigscores">
-          <div class="bs"><b style="color:var(--blue)">${a?.sc ? a.sc.toFixed(2) : "–"}</b><span>MAL · ${fmtNum(a?.sb)} users</span></div>
-          <div class="bs"><b>${a?.r ? "#"+a.r : "–"}</b><span>Ranked</span></div>
-          <div class="bs"><b>${fmtNum(a?.m)}</b><span>Members</span></div>
-          <div class="bs"><b style="color:var(--good)">${cs ? cs.toFixed(1) : "–"}</b><span>Crew · ${c?.n||0} scored</span></div>
-        </div>
-        <div class="syn">${syn === undefined ? `<span class="muted">Loading synopsis…</span>` : (syn ? esc(syn) : `<span class="muted">Synopsis unavailable right now. <a href="https://myanimelist.net/anime/${id}" target="_blank" rel="noopener">Read it on MAL ↗</a></span>`)}</div>
+        <div class="bigscores" id="m-scores">${scoresHTML(id)}</div>
+        <div class="syn" id="m-syn">${synHTML(id)}</div>
 
         <div class="edit">
           ${e ? `${recByHTML(e)}${e.rb?.length ? '<div style="height:10px"></div>' : ""}<div class="grid2">
@@ -949,17 +1001,17 @@ function drawModal(){
             <label>Score<select data-f="sc" data-id="${id}"><option value="0">–</option>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<option ${e.sc===n?"selected":""}>${n}</option>`).join("")}</select></label>
             <label>Episodes<div class="epbox"><input type="number" min="0" ${total?`max="${total}"`:""} value="${e.ep||0}" data-f="ep" data-id="${id}"><span class="muted">/ ${total||"?"}</span><button class="btn sm" data-plus="${id}">+1</button></div></label>
             <label>Times rewatched<input type="number" min="0" value="${e.rw||0}" data-f="rw" data-id="${id}"></label>
-            <label>Started<input type="date" value="${e.sd||""}" data-f="sd" data-id="${id}"></label>
-            <label>Finished<input type="date" value="${e.fd||""}" data-f="fd" data-id="${id}"></label>
+            ${dateFieldHTML("Started", "sd", e, id)}
+            ${dateFieldHTML("Finished", "fd", e, id)}
           </div>
           <label style="margin-top:10px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)">Notes<textarea rows="2" data-f="n" data-id="${id}">${esc(e.n||"")}</textarea></label>
           <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" data-remove="${id}" style="color:var(--bad)">Remove from list</button></div>`
           : `<div class="row"><b>Add to my list:</b>${STATUS_ORDER.map(s=>`<button class="btn sm" data-add="${id}" data-s="${s}">${STATUS[s]}</button>`).join("")}</div>`}
         </div>
 
-        ${state.recsIn.filter(r=>r.a===id).map(r=>`<div class="recby"><b>${esc(r.fromName)}</b> recommended this${r.note?`: “${esc(r.note)}”`:""}</div>`).join("")}
+        <div id="m-recin">${recInHTML(id)}</div>
         ${recommendPanelHTML(id)}
-        ${people.length ? `<div class="crewlist"><h3>Crew</h3>${people.map(p=>`<div class="cr">${avatar(p.u)}<span style="flex:1">${esc(p.u.name)}</span><span class="s${p.s}" style="font-size:12px">${STATUS[p.s]}${p.s!==2&&p.ep?` · ep ${p.ep}`:""}</span><b style="width:28px;text-align:right">${p.sc||"–"}</b></div>`).join("")}</div>` : ""}
+        <div id="m-crew">${crewHTML(id)}</div>
       </div>
     </div></div></div>`;
   $("#mbg").scrollTop = keepScroll;
@@ -984,7 +1036,7 @@ async function loadSynopsis(id){
     const d = (await r.json()).data;
     state.synCache.set(id, (d.synopsis || "").replace(/\[Written by MAL Rewrite\]/g,"").trim());
   }catch{ state.synCache.set(id, ""); }
-  if(modalId === id) drawModal();
+  if(modalId === id){ const el = $("#m-syn"); if(el) el.innerHTML = synHTML(id); }
 }
 document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
 
@@ -998,6 +1050,13 @@ document.addEventListener("click", e => {
   if(plus){ const id = plus.dataset.plus; updateEntry(id, {ep: (myEntries()[id]?.ep||0) + 1}); return; }
   const add = e.target.closest("[data-add]");
   if(add){ const id = +add.dataset.add; updateEntry(id, {s: +add.dataset.s}); toast(`Added to ${STATUS[+add.dataset.s]}`); return; }
+  const unk = e.target.closest("[data-unk]");
+  if(unk){ e.preventDefault(); updateEntry(unk.dataset.id, {[unk.dataset.unk]: "unknown"}); return; }
+  const sdt = e.target.closest("[data-setdate]");
+  if(sdt){ e.preventDefault(); const f = sdt.dataset.setdate, id = sdt.dataset.id;
+    updateEntry(id, {[f]: today()});
+    setTimeout(() => { const inp = document.querySelector(`.modal input[data-f="${f}"]`); if(inp){ inp.focus(); try{ inp.showPicker(); }catch{} } }, 50);
+    return; }
   const acc = e.target.closest("[data-accept]");
   if(acc){ const r = state.reqIn.find(x => x.id === acc.dataset.accept); if(r) store.acceptRequest(r).then(()=>toast(`You and ${r.fromName} are now friends`)).catch(err=>toast(err.message,5000)); return; }
   const dr = e.target.closest("[data-delreq]");
