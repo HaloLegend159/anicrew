@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AniCrew</title>
+<style>
+:root{
+  --bg:#0e1015;--panel:#161922;--panel2:#1d212c;--line:#2a2f3d;--text:#e8eaf0;--dim:#8b92a5;
+  --accent:#7c6cff;--accent2:#a99dff;--good:#3ecf8e;--warn:#f5b14c;--bad:#ef5b6b;--blue:#4fa8ff;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent2)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+
+/* top bar */
+header{position:sticky;top:0;z-index:20;background:rgba(14,16,21,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:10px 18px}
+.logo{font-weight:800;font-size:19px;letter-spacing:.3px}
+.logo span{color:var(--accent)}
+nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+nav a{padding:7px 12px;border-radius:8px;color:var(--dim);text-decoration:none;font-weight:600}
+nav a:hover{color:var(--text);background:var(--panel)}
+nav a.on{color:var(--text);background:var(--panel2)}
+.who{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
+.av{width:28px;height:28px;border-radius:50%;background:var(--panel2);object-fit:cover;display:inline-grid;place-items:center;font-weight:700;color:var(--accent2);font-size:12px;flex:none}
+
+main{max-width:1400px;margin:0 auto;padding:18px}
+.btn{background:var(--panel2);border:1px solid var(--line);padding:7px 13px;border-radius:8px;font-weight:600}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.sm{padding:4px 9px;font-size:12px}
+input[type=text],input[type=search],input[type=number],input[type=date],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--dim)}
+.card-box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+h2{margin:0 0 12px;font-size:20px}
+h3{margin:0 0 8px;font-size:15px}
+
+/* filters */
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.filters input[type=search]{flex:1;min-width:220px}
+.count{color:var(--dim);font-size:13px;margin-bottom:10px}
+
+/* grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.ac{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;position:relative;transition:transform .12s,border-color .12s}
+.ac:hover{transform:translateY(-2px);border-color:var(--accent)}
+.ac .img{aspect-ratio:225/318;background:var(--panel2) center/cover no-repeat}
+.ac .meta{padding:8px 9px 10px}
+.ac .tt{font-weight:600;font-size:13px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:34px}
+.ac .sub{font-size:11.5px;color:var(--dim);margin-top:4px;display:flex;justify-content:space-between;gap:6px}
+.pill{position:absolute;top:7px;left:7px;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;background:rgba(0,0,0,.75)}
+.scores{position:absolute;top:7px;right:7px;display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+.sc{font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.78)}
+.sc.mal{color:var(--blue)}.sc.crew{color:var(--good)}
+.s1{color:var(--good)}.s2{color:var(--blue)}.s3{color:var(--warn)}.s4{color:var(--bad)}.s6{color:#c3c7d3}
+.more{display:block;margin:18px auto 0}
+
+/* list view */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tab{padding:6px 12px;border-radius:20px;background:var(--panel);border:1px solid var(--line);font-weight:600;font-size:13px}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tab b{opacity:.7;font-weight:600;margin-left:4px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:var(--dim);font-weight:600;font-size:12px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:hover td{background:var(--panel)}
+.thumb{width:38px;height:54px;border-radius:5px;background:var(--panel2) center/cover;flex:none}
+.tcell{display:flex;gap:10px;align-items:center;cursor:pointer}
+.tcell .n{font-weight:600}
+.epbox{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.epbox input{width:56px;padding:4px 6px}
+td select{padding:4px 6px}
+
+/* friends */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.fcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.fcard .top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.fcard .top .av{width:42px;height:42px;font-size:16px}
+.fcard .nm{font-weight:700;font-size:16px}
+.bars{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--panel2);margin:8px 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin:10px 0}
+.stats div{background:var(--panel2);border-radius:8px;padding:7px 4px}
+.stats b{display:block;font-size:16px}
+.stats span{font-size:11px;color:var(--dim)}
+.diff{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 14px}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:920px;width:100%;position:relative}
+.mx{position:absolute;top:10px;right:12px;background:none;border:none;font-size:24px;color:var(--dim)}
+.mbody{display:grid;grid-template-columns:225px 1fr;gap:20px;padding:20px}
+@media(max-width:700px){.mbody{grid-template-columns:1fr}.mbody .poster{max-width:200px}}
+.poster{width:100%;border-radius:10px;aspect-ratio:225/318;background:var(--panel2) center/cover}
+.mt{font-size:22px;font-weight:800;margin:0 30px 2px 0}
+.malt{color:var(--dim);margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.chip{font-size:11.5px;padding:3px 9px;border-radius:20px;background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+.bigscores{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+.bs{background:var(--panel2);border-radius:10px;padding:9px 14px;min-width:96px}
+.bs b{font-size:20px;display:block}
+.bs span{font-size:11px;color:var(--dim)}
+.syn{white-space:pre-line;color:#c9cdd8;font-size:13.5px;max-height:220px;overflow:auto;margin:10px 0}
+.edit{background:var(--panel2);border-radius:10px;padding:12px;margin-top:12px}
+.edit .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.edit label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+.crewlist{margin-top:14px}
+.crewlist .cr{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.crewlist .cr:last-child{border:0}
+
+/* misc */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);padding:10px 16px;border-radius:10px;z-index:100;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.center{display:grid;place-items:center;min-height:60vh;text-align:center}
+.signin{max-width:420px}
+.signin .logo{font-size:34px;margin-bottom:6px}
+.banner{background:#2a2410;border:1px solid #5a4a1a;color:#f5d68a;padding:8px 12px;border-radius:8px;margin-bottom:14px;font-size:13px}
+.empty{color:var(--dim);padding:40px;text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <div class="logo">Ani<span>Crew</span></div>
+    <nav id="nav">
+      <a href="#browse" data-v="browse">Browse</a>
+      <a href="#list" data-v="list">My List</a>
+      <a href="#crew" data-v="crew">Crew</a>
+      <a href="#io" data-v="io">Import / Export</a>
+      <a href="#settings" data-v="settings">Settings</a>
+    </nav>
+    <div class="who" id="who"></div>
+  </div>
+</header>
+
+<main id="app"><div class="center"><div class="muted">Loading…</div></div></main>
+<div id="modal-root"></div>
+
+<script type="module">
+/* =========================================================
+   CONFIG — paste your Firebase web app config here.
+   Until you do, the site runs in LOCAL MODE (saves to this
+   browser only) so you can try it out.
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE.firebaseapp.com",
+  projectId: "PASTE",
+  storageBucket: "PASTE.appspot.com",
+  messagingSenderId: "PASTE",
+  appId: "PASTE"
+};
+const FB_VER = "10.12.2";
+const CONFIGURED = !firebaseConfig.apiKey.startsWith("PASTE");
+
+const IMG = "https://cdn.myanimelist.net/images/anime/";
+const STATUS = {1:"Watching",2:"Completed",3:"On-Hold",4:"Dropped",6:"Plan to Watch"};
+const STATUS_ORDER = [1,2,3,4,6];
+const STATUS_COLOR = {1:"var(--good)",2:"var(--blue)",3:"var(--warn)",4:"var(--bad)",6:"#6b7180"};
+const MAL_STATUS_FROM_TEXT = {"watching":1,"completed":2,"on-hold":3,"on hold":3,"dropped":4,"plan to watch":6,"1":1,"2":2,"3":3,"4":4,"6":6};
+const AIR = {F:"Finished",A:"Airing",U:"Not yet aired"};
+const PAGE = 60;
+
+/* ---------- state ---------- */
+const state = {
+  catalog: [], byId: new Map(), built: "",
+  me: null,            // {uid}
+  users: {},           // uid -> {uid,name,photo,entries:{malId:entry}}
+  crew: new Map(),     // malId -> {sum,n,people:[{uid,s,sc}]}
+  browse: {q:"",type:"",genre:"",year:"",status:"",sort:"members",limit:PAGE},
+  list: {status:1,sort:"title",dir:1},
+  titleLang: localStorage.getItem("ac-titleLang") || "en",
+  synCache: new Map(),
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const fmtNum = n => n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e3 ? Math.round(n/1e3)+"K" : String(n||0);
+function toast(msg, ms=2600){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), ms); }
+function anime(id){ return state.byId.get(Number(id)); }
+function titleOf(a, fallback){ if(!a) return fallback || "Unknown title"; return (state.titleLang==="en" && a.e) ? a.e : a.t; }
+function imgOf(a){ return a && a.im ? (a.im.startsWith("http") ? a.im : IMG + a.im) : ""; }
+function myEntries(){ return (state.me && state.users[state.me.uid]?.entries) || {}; }
+function initials(n){ return (n||"?").split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase(); }
+function avatar(u, cls="av"){ return u?.photo ? `<img class="${cls}" src="${esc(u.photo)}" referrerpolicy="no-referrer" alt="">` : `<span class="${cls}">${esc(initials(u?.name))}</span>`; }
+function download(name, text, type){ const b=new Blob([text],{type}); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+
+/* =========================================================
+   STORAGE — Firebase (shared) or Local (this browser only)
+   Data model: users/{uid} = {name, photo, updated, entries:{malId:{s,sc,ep,sd,fd,rw,n,u,t?}}}
+     s=status(1,2,3,4,6) sc=score(0-10) ep=episodes watched sd/fd=start/finish date
+     rw=times rewatched n=notes u=updated timestamp t=title (only if not in catalog)
+   ========================================================= */
+const store = { mode: CONFIGURED ? "firebase" : "local" };
+
+async function initStore(){
+  if(store.mode === "local"){
+    let data; try{ data = JSON.parse(localStorage.getItem("ac-local") || "null"); }catch{}
+    data = data || {uid:"local", name:"You", photo:"", entries:{}};
+    state.users = {local:data};
+    state.me = {uid:"local"};
+    store.persist = () => { try{ localStorage.setItem("ac-local", JSON.stringify(state.users.local)); }catch(e){ toast("Couldn't save to browser storage"); } };
+    store.saveEntry = async (id, entry) => { const en = state.users.local.entries; if(entry) en[id]=entry; else delete en[id]; store.persist(); onUsersChanged(); };
+    store.replaceEntries = async (entries) => { state.users.local.entries = entries; store.persist(); onUsersChanged(); };
+    store.setProfile = async (p) => { Object.assign(state.users.local, p); store.persist(); onUsersChanged(); };
+    onUsersChanged();
+    return;
+  }
+
+  const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const [{initializeApp}, A, F] = await Promise.all([
+    import(base+"firebase-app.js"), import(base+"firebase-auth.js"), import(base+"firebase-firestore.js")
+  ]);
+  const app = initializeApp(firebaseConfig);
+  const auth = A.getAuth(app);
+  const db = F.getFirestore(app);
+  let unsub = null;
+
+  store.signIn = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => toast("Sign-in failed: " + e.message, 5000));
+  store.signOut = () => A.signOut(auth);
+  const myRef = () => F.doc(db, "users", state.me.uid);
+  store.saveEntry = (id, entry) => F.updateDoc(myRef(), {["entries."+id]: entry ? entry : F.deleteField(), updated: Date.now()})
+                                    .catch(e => toast("Save failed: " + e.message, 5000));
+  store.replaceEntries = (entries) => F.updateDoc(myRef(), {entries, updated: Date.now()});
+  store.setProfile = (p) => F.updateDoc(myRef(), p);
+
+  A.onAuthStateChanged(auth, async user => {
+    if(unsub){ unsub(); unsub = null; }
+    if(!user){ state.me = null; state.users = {}; renderWho(); renderSignIn(); return; }
+    state.me = {uid:user.uid};
+    try{
+      const ref = myRef();
+      const snap = await F.getDoc(ref);
+      if(!snap.exists()){
+        await F.setDoc(ref, {name: user.displayName || (user.email||"").split("@")[0] || "New member", photo: user.photoURL || "", entries:{}, created: Date.now(), updated: Date.now()});
+      }
+    }catch(e){
+      $("#app").innerHTML = `<div class="center"><div class="signin card-box"><h2>No access</h2><p class="muted">${esc(e.message)}</p><p class="muted">If the crew uses an allowlist, ask Kaden to add your email.</p><button class="btn" id="so">Sign out</button></div></div>`;
+      $("#so").onclick = () => store.signOut();
+      return;
+    }
+    unsub = F.onSnapshot(F.collection(db, "users"), qs => {
+      const u = {};
+      qs.forEach(d => { u[d.id] = {uid:d.id, entries:{}, ...d.data()}; });
+      state.users = u;
+      onUsersChanged();
+    }, e => toast("Sync error: " + e.message, 5000));
+  });
+}
+
+function onUsersChanged(){
+  // crew score aggregation
+  const crew = new Map();
+  for(const u of Object.values(state.users)){
+    for(const [id, e] of Object.entries(u.entries || {})){
+      let c = crew.get(+id); if(!c){ c = {sum:0,n:0,people:[]}; crew.set(+id, c); }
+      c.people.push({uid:u.uid, s:e.s, sc:e.sc||0, ep:e.ep||0});
+      if(e.sc > 0){ c.sum += e.sc; c.n++; }
+    }
+  }
+  state.crew = crew;
+  renderWho();
+  // on Browse just redraw the grid so the search box keeps focus and filters stay put
+  const v = (location.hash.slice(1) || "browse").split("/")[0];
+  if(v === "browse" && $("#grid")) drawGrid(); else route();
+  refreshModal();
+}
+
+function crewScore(id){ const c = state.crew.get(+id); return c && c.n ? c.sum/c.n : 0; }
+
+/* =========================================================
+   ENTRY EDITS
+   ========================================================= */
+function updateEntry(id, patch){
+  id = Number(id);
+  const a = anime(id);
+  const cur = myEntries()[id] || {s:6, sc:0, ep:0};
+  const e = {...cur, ...patch, u: Date.now()};
+  const total = a?.ep || 0;
+  // smart touches
+  if(patch.s === 1 && !e.sd) e.sd = today();
+  if(patch.s === 2){ if(total) e.ep = total; if(!e.fd) e.fd = today(); if(!e.sd) e.sd = today(); }
+  if(patch.ep !== undefined){
+    e.ep = Math.max(0, total ? Math.min(total, patch.ep) : patch.ep);
+    if(e.ep > 0 && (e.s === 6 || e.s === undefined)){ e.s = 1; if(!e.sd) e.sd = today(); }
+    if(total && e.ep >= total && e.s === 1){ e.s = 2; if(!e.fd) e.fd = today(); toast(`Marked "${titleOf(a)}" as Completed`); }
+  }
+  if(!a && !e.t && patch.t) e.t = patch.t;
+  // optimistic local update so the UI feels instant
+  if(state.me){ const u = state.users[state.me.uid]; if(u){ u.entries = {...(u.entries||{}), [id]: e}; } }
+  store.saveEntry(id, e);
+  if(store.mode !== "local") onUsersChanged();
+}
+function removeEntry(id){
+  id = Number(id);
+  const u = state.users[state.me.uid];
+  if(u?.entries){ const c = {...u.entries}; delete c[id]; u.entries = c; }
+  store.saveEntry(id, null);
+  if(store.mode !== "local") onUsersChanged();
+}
+
+/* =========================================================
+   ROUTING / TOP BAR
+   ========================================================= */
+window.addEventListener("hashchange", route);
+function route(){
+  if(!state.me){ if(store.mode==="firebase") renderSignIn(); return; }
+  const [v, arg] = (location.hash.slice(1) || "browse").split("/");
+  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v || (v==="user" && a.dataset.v==="crew") || (v==="compare" && a.dataset.v==="crew")));
+  const views = {browse:renderBrowse, list:()=>renderList(state.me.uid), user:()=>renderList(arg), crew:renderCrew, compare:()=>renderCompare(arg), io:renderIO, settings:renderSettings};
+  (views[v] || renderBrowse)();
+}
+function renderWho(){
+  const el = $("#who");
+  if(!state.me){ el.innerHTML = ""; return; }
+  const u = state.users[state.me.uid];
+  el.innerHTML = `${avatar(u)}<span>${esc(u?.name || "")}</span>` + (store.mode==="firebase" ? ` <button class="btn sm" id="signout">Sign out</button>` : ` <span class="chip">Local mode</span>`);
+  const so = $("#signout"); if(so) so.onclick = () => store.signOut();
+}
+function renderSignIn(){
+  $("#app").innerHTML = `<div class="center"><div class="signin card-box">
+    <div class="logo">Ani<span>Crew</span></div>
+    <p class="muted">Your crew's anime lists, scores, and recommendations — with MyAnimeList data under the hood.</p>
+    <button class="btn pri" id="si">Sign in with Google</button></div></div>`;
+  $("#si").onclick = () => store.signIn();
+}
+
+/* =========================================================
+   BROWSE
+   ========================================================= */
+let genreList = [], yearList = [];
+function filteredCatalog(){
+  const b = state.browse, mine = myEntries();
+  const q = b.q.trim().toLowerCase();
+  const words = q ? q.split(/\s+/) : [];
+  let out = state.catalog.filter(a => {
+    if(b.type && a.ty !== b.type) return false;
+    if(b.genre && !(a.g||[]).includes(b.genre)) return false;
+    if(b.year && String(a.y) !== b.year) return false;
+    if(b.status){
+      const e = mine[a.i];
+      if(b.status === "none"){ if(e) return false; }
+      else if(b.status === "crew"){ if(!state.crew.has(a.i)) return false; }
+      else if(!e || String(e.s) !== b.status) return false;
+    }
+    if(words.length){
+      const hay = a._s || (a._s = (a.t+" "+(a.e||"")+" "+(a.j||"")).toLowerCase());
+      for(const w of words) if(!hay.includes(w)) return false;
+    }
+    return true;
+  });
+  const sorters = {
+    members:(x,y)=>(y.m||0)-(x.m||0),
+    score:(x,y)=>(y.sc||0)-(x.sc||0),
+    crew:(x,y)=>crewScore(y.i)-crewScore(x.i) || (y.sc||0)-(x.sc||0),
+    newest:(x,y)=>(y.y||0)-(x.y||0) || (y.m||0)-(x.m||0),
+    title:(x,y)=>titleOf(x).localeCompare(titleOf(y)),
+  };
+  if(words.length && b.sort === "members"){
+    // when searching, exact/starts-with matches first, then popularity
+    out.sort((x,y)=>{
+      const rx = rel(x,q), ry = rel(y,q);
+      return ry-rx || (y.m||0)-(x.m||0);
+    });
+  } else out.sort(sorters[b.sort] || sorters.members);
+  return out;
+}
+function rel(a,q){ const t=a.t.toLowerCase(), e=(a.e||"").toLowerCase(); if(t===q||e===q) return 3; if(t.startsWith(q)||e.startsWith(q)) return 2; return 1; }
+
+function cardHTML(a){
+  const e = myEntries()[a.i], cs = crewScore(a.i);
+  return `<div class="ac" data-open="${a.i}">
+    <div class="img" style="background-image:url('${esc(imgOf(a))}')"></div>
+    ${e ? `<div class="pill s${e.s}">${STATUS[e.s]}${e.sc?` · ${e.sc}`:""}</div>` : ""}
+    <div class="scores">${a.sc?`<span class="sc mal">MAL ${a.sc.toFixed(2)}</span>`:""}${cs?`<span class="sc crew">Crew ${cs.toFixed(1)}</span>`:""}</div>
+    <div class="meta"><div class="tt">${esc(titleOf(a))}</div>
+      <div class="sub"><span>${esc(a.ty||"?")}${a.ep?` · ${a.ep} ep`:""}</span><span>${a.y||""}</span></div></div>
+  </div>`;
+}
+
+function renderBrowse(){
+  const b = state.browse;
+  if(!state.catalog.length){
+    $("#app").innerHTML = `<div class="card-box"><h2>No catalog yet</h2><p class="muted">catalog.json wasn't found next to this page. Run <code>py build_catalog.py</code> in the repo folder, then commit <code>catalog.json</code>.</p></div>`;
+    return;
+  }
+  const types = ["TV","Movie","OVA","ONA","Special","TV Special","Music","CM","PV"];
+  $("#app").innerHTML = `
+    ${store.mode==="local" ? `<div class="banner">Local mode: your list is saved in this browser only. Add your Firebase config to index.html to share with your crew.</div>` : ""}
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search ${state.catalog.length.toLocaleString()} anime…" value="${esc(b.q)}">
+      <select id="f-type"><option value="">All types</option>${types.map(t=>`<option ${b.type===t?"selected":""}>${t}</option>`).join("")}</select>
+      <select id="f-genre"><option value="">All genres</option>${genreList.map(g=>`<option ${b.genre===g?"selected":""}>${esc(g)}</option>`).join("")}</select>
+      <select id="f-year"><option value="">Any year</option>${yearList.map(y=>`<option ${b.year===String(y)?"selected":""}>${y}</option>`).join("")}</select>
+      <select id="f-status">
+        <option value="">Everything</option><option value="none" ${b.status==="none"?"selected":""}>Not on my list</option>
+        <option value="crew" ${b.status==="crew"?"selected":""}>On someone's list</option>
+        ${STATUS_ORDER.map(s=>`<option value="${s}" ${b.status===String(s)?"selected":""}>My ${STATUS[s]}</option>`).join("")}
+      </select>
+      <select id="f-sort">
+        ${[["members","Most popular"],["score","MAL score"],["crew","Crew score"],["newest","Newest"],["title","Title"]].map(([v,l])=>`<option value="${v}" ${b.sort===v?"selected":""}>${l}</option>`).join("")}
+      </select>
+    </div>
+    <div class="count" id="count"></div>
+    <div class="grid" id="grid"></div>
+    <button class="btn more hidden" id="more">Load more</button>`;
+  const q = $("#q");
+  let t; q.oninput = () => { clearTimeout(t); t = setTimeout(()=>{ b.q = q.value; b.limit = PAGE; drawGrid(); }, 160); };
+  const bind = (id,key) => $(id).onchange = e => { b[key] = e.target.value; b.limit = PAGE; drawGrid(); };
+  bind("#f-type","type"); bind("#f-genre","genre"); bind("#f-year","year"); bind("#f-status","status"); bind("#f-sort","sort");
+  $("#more").onclick = () => { b.limit += PAGE; drawGrid(); };
+  drawGrid();
+  if(document.activeElement === document.body && !matchMedia("(pointer:coarse)").matches) q.focus();
+}
+function drawGrid(){
+  const items = filteredCatalog(), b = state.browse;
+  $("#count").textContent = `${items.length.toLocaleString()} results`;
+  $("#grid").innerHTML = items.slice(0, b.limit).map(cardHTML).join("") || `<div class="empty">Nothing matches.</div>`;
+  $("#more").classList.toggle("hidden", items.length <= b.limit);
+}
+
+/* =========================================================
+   LIST (mine = editable, others = read-only)
+   ========================================================= */
+function renderList(uid){
+  const u = state.users[uid];
+  if(!u){ $("#app").innerHTML = `<div class="empty">That person isn't in the crew.</div>`; return; }
+  const mine = uid === state.me.uid;
+  const L = state.list;
+  const entries = Object.entries(u.entries || {}).map(([id,e]) => ({id:+id, e, a:anime(id)}));
+  const counts = {}; STATUS_ORDER.forEach(s=>counts[s]=0); entries.forEach(x=>counts[x.e.s]=(counts[x.e.s]||0)+1);
+  let rows = L.status === "all" ? entries : entries.filter(x => x.e.s === L.status);
+  const key = {
+    title:x=>titleOf(x.a, x.e.t).toLowerCase(), score:x=>x.e.sc||0, mal:x=>x.a?.sc||0, crew:x=>crewScore(x.id),
+    progress:x=>x.e.ep||0, type:x=>x.a?.ty||"", updated:x=>x.e.u||0, year:x=>x.a?.y||0
+  }[L.sort] || (x=>0);
+  rows.sort((x,y)=>{ const a=key(x), b=key(y); return (a<b?-1:a>b?1:0) * L.dir; });
+
+  const th = (k,l) => `<th data-sort="${k}">${l}${L.sort===k?(L.dir>0?" ▲":" ▼"):""}</th>`;
+  $("#app").innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div class="row">${avatar(u)}<h2 style="margin:0">${mine?"My List":esc(u.name)+"'s List"}</h2></div>
+      ${!mine ? `<a class="btn" href="#compare/${uid}">Compare with me</a>` : ""}
+    </div>
+    <div class="tabs">
+      <button class="tab ${L.status==="all"?"on":""}" data-st="all">All<b>${entries.length}</b></button>
+      ${STATUS_ORDER.map(s=>`<button class="tab ${L.status===s?"on":""}" data-st="${s}">${STATUS[s]}<b>${counts[s]||0}</b></button>`).join("")}
+    </div>
+    ${rows.length ? `<div class="card-box" style="padding:4px 8px;overflow-x:auto"><table>
+      <thead><tr>${th("title","Title")}${th("type","Type")}${th("year","Year")}${th("progress","Progress")}${th("score","Score")}${th("mal","MAL")}${th("crew","Crew")}${L.status==="all"?"<th>Status</th>":""}</tr></thead>
+      <tbody>${rows.map(x=>rowHTML(x, mine)).join("")}</tbody></table></div>`
+      : `<div class="empty">${mine ? `Nothing here yet. <a href="#browse">Browse anime</a> or <a href="#io">import your MAL list</a>.` : "Nothing in this section."}</div>`}`;
+
+  document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { L.status = b.dataset.st==="all" ? "all" : +b.dataset.st; renderList(uid); });
+  document.querySelectorAll("th[data-sort]").forEach(h => h.onclick = () => {
+    const k = h.dataset.sort; if(L.sort === k) L.dir *= -1; else { L.sort = k; L.dir = (k==="title"||k==="type")?1:-1; } renderList(uid);
+  });
+}
+function rowHTML({id,e,a}, mine){
+  const total = a?.ep || 0, cs = crewScore(id);
+  const scoreSel = `<select data-f="sc" data-id="${id}"><option value="0">–</option>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<option ${e.sc===n?"selected":""}>${n}</option>`).join("")}</select>`;
+  const statusSel = `<select data-f="s" data-id="${id}">${STATUS_ORDER.map(s=>`<option value="${s}" ${e.s===s?"selected":""}>${STATUS[s]}</option>`).join("")}</select>`;
+  return `<tr>
+    <td><div class="tcell" data-open="${id}"><div class="thumb" style="background-image:url('${esc(imgOf(a))}')"></div><span class="n">${esc(titleOf(a, e.t))}</span></div></td>
+    <td class="muted">${esc(a?.ty||"")}</td><td class="muted">${a?.y||""}</td>
+    <td>${mine ? `<div class="epbox"><input type="number" min="0" ${total?`max="${total}"`:""} value="${e.ep||0}" data-f="ep" data-id="${id}"><span class="muted">/ ${total||"?"}</span><button class="btn sm" data-plus="${id}">+1</button></div>` : `${e.ep||0} / ${total||"?"}`}</td>
+    <td>${mine ? scoreSel : (e.sc || "–")}</td>
+    <td class="muted">${a?.sc ? a.sc.toFixed(2) : "–"}</td>
+    <td style="color:var(--good)">${cs ? cs.toFixed(1) : "–"}</td>
+    ${state.list.status==="all" ? `<td>${mine ? statusSel : `<span class="s${e.s}">${STATUS[e.s]}</span>`}</td>` : ""}
+  </tr>`;
+}
+
+/* =========================================================
+   CREW
+   ========================================================= */
+function userStats(u){
+  const es = Object.values(u.entries||{});
+  const scored = es.filter(e=>e.sc>0);
+  const eps = es.reduce((n,e)=>n+(e.ep||0),0);
+  const counts = {}; es.forEach(e=>counts[e.s]=(counts[e.s]||0)+1);
+  return {total:es.length, mean: scored.length ? scored.reduce((n,e)=>n+e.sc,0)/scored.length : 0, eps, counts};
+}
+function renderCrew(){
+  const users = Object.values(state.users).sort((a,b)=>(a.uid===state.me.uid?-1:b.uid===state.me.uid?1:(a.name||"").localeCompare(b.name||"")));
+  $("#app").innerHTML = `<h2>Crew</h2>
+    ${store.mode==="local" ? `<div class="banner">Local mode — connect Firebase to see your friends here.</div>` : `<p class="muted" style="margin-top:-6px">Everyone who signs in to this site shows up here.</p>`}
+    <div class="fgrid">${users.map(u=>{
+      const s = userStats(u), me = u.uid===state.me.uid;
+      const bar = STATUS_ORDER.map(st=>s.counts[st]?`<div style="flex:${s.counts[st]};background:${STATUS_COLOR[st]}" title="${STATUS[st]}: ${s.counts[st]}"></div>`:"").join("");
+      return `<div class="fcard">
+        <div class="top">${avatar(u)}<div><div class="nm">${esc(u.name)}${me?' <span class="chip">you</span>':""}</div><div class="muted" style="font-size:12px">${s.total} anime</div></div></div>
+        <div class="bars">${bar}</div>
+        <div class="stats"><div><b>${s.counts[2]||0}</b><span>Completed</span></div><div><b>${s.mean?s.mean.toFixed(2):"–"}</b><span>Mean score</span></div><div><b>${fmtNum(s.eps)}</b><span>Episodes</span></div></div>
+        <div class="row"><a class="btn sm" href="${me?"#list":"#user/"+u.uid}">View list</a>${me?"":`<a class="btn sm" href="#compare/${u.uid}">Compare</a>`}</div>
+      </div>`;}).join("")}</div>
+    ${users.length > 1 ? crewTopHTML() : ""}`;
+}
+function crewTopHTML(){
+  const top = [...state.crew.entries()].filter(([,c])=>c.n>=2).map(([id,c])=>({id,avg:c.sum/c.n,n:c.n})).sort((a,b)=>b.avg-a.avg||b.n-a.n).slice(0,24);
+  if(!top.length) return "";
+  return `<h2 style="margin-top:28px">Crew favorites <span class="muted" style="font-size:13px;font-weight:400">(scored by 2+ people)</span></h2>
+    <div class="grid">${top.map(t=>anime(t.id)).filter(Boolean).map(cardHTML).join("")}</div>`;
+}
+
+function renderCompare(uid){
+  const me = state.users[state.me.uid], them = state.users[uid];
+  if(!them || uid===state.me.uid){ location.hash = "#crew"; return; }
+  const A = me.entries||{}, B = them.entries||{};
+  const shared = Object.keys(A).filter(id => B[id] && A[id].sc>0 && B[id].sc>0).map(id=>({id:+id, a:A[id].sc, b:B[id].sc, d:A[id].sc-B[id].sc}));
+  const both = Object.keys(A).filter(id => B[id]).length;
+  const avgDiff = shared.length ? shared.reduce((n,x)=>n+Math.abs(x.d),0)/shared.length : 0;
+  const agree = shared.length ? Math.round(100*shared.filter(x=>Math.abs(x.d)<=1).length/shared.length) : 0;
+  const fights = [...shared].sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)).slice(0,15);
+  const recs = Object.entries(B).filter(([id,e])=>!A[id] && e.sc>=8).map(([id,e])=>({id:+id,sc:e.sc})).sort((x,y)=>y.sc-x.sc||(anime(y.id)?.sc||0)-(anime(x.id)?.sc||0)).slice(0,18);
+  const rev = Object.entries(A).filter(([id,e])=>!B[id] && e.sc>=8).length;
+  const nameOf = id => esc(titleOf(anime(id), A[id]?.t || B[id]?.t));
+  $("#app").innerHTML = `
+    <div class="row" style="margin-bottom:14px">${avatar(me)}<b>You</b><span class="muted">vs</span>${avatar(them)}<b>${esc(them.name)}</b></div>
+    <div class="stats" style="max-width:560px;grid-template-columns:repeat(4,1fr)">
+      <div><b>${both}</b><span>Both listed</span></div><div><b>${shared.length}</b><span>Both scored</span></div>
+      <div><b>${shared.length?agree+"%":"–"}</b><span>Within 1 pt</span></div><div><b>${shared.length?avgDiff.toFixed(2):"–"}</b><span>Avg gap</span></div>
+    </div>
+    <div class="two" style="margin-top:16px">
+      <div class="card-box"><h3>Biggest disagreements</h3>
+        ${fights.length ? `<table><thead><tr><th>Anime</th><th>You</th><th>${esc(them.name)}</th><th>Gap</th></tr></thead><tbody>
+        ${fights.map(x=>`<tr><td><span class="tcell" data-open="${x.id}">${nameOf(x.id)}</span></td><td>${x.a}</td><td>${x.b}</td><td class="diff" style="color:${x.d>0?"var(--good)":x.d<0?"var(--bad)":"var(--dim)"}">${x.d>0?"+":""}${x.d}</td></tr>`).join("")}
+        </tbody></table>` : `<div class="muted">No anime you've both scored yet.</div>`}
+      </div>
+      <div class="card-box"><h3>${esc(them.name)} rated 8+ and you haven't added</h3>
+        ${recs.length ? `<table><tbody>${recs.map(r=>`<tr><td><span class="tcell" data-open="${r.id}"><div class="thumb" style="background-image:url('${esc(imgOf(anime(r.id)))}')"></div>${nameOf(r.id)}</span></td><td style="color:var(--good);font-weight:700">${r.sc}</td></tr>`).join("")}</tbody></table>` : `<div class="muted">Nothing new — you've already got all their favorites.</div>`}
+        <p class="muted" style="font-size:12px;margin-bottom:0">You have ${rev} 8+ anime they haven't added.</p>
+      </div>
+    </div>`;
+}
+
+/* =========================================================
+   IMPORT / EXPORT
+   ========================================================= */
+function renderIO(){
+  const n = Object.keys(myEntries()).length;
+  $("#app").innerHTML = `<h2>Import / Export</h2>
+  <div class="two">
+    <div class="card-box">
+      <h3>Import from MyAnimeList</h3>
+      <p class="muted">On MAL go to <b>Profile → Export</b> (<a href="https://myanimelist.net/panel.php?go=export" target="_blank" rel="noopener">myanimelist.net/panel.php?go=export</a>), export your anime list, and pick the downloaded <code>.xml.gz</code> (or unzipped <code>.xml</code>) here.</p>
+      <div class="row" style="margin:10px 0">
+        <label><input type="radio" name="mode" value="merge" checked> Merge (imported entries win)</label>
+        <label><input type="radio" name="mode" value="replace"> Replace my whole list</label>
+      </div>
+      <input type="file" id="imp" accept=".xml,.gz,.xml.gz">
+      <div id="imp-msg" class="muted" style="margin-top:10px">${state.ioMsg||""}</div>
+    </div>
+    <div class="card-box">
+      <h3>Export for MyAnimeList</h3>
+      <p class="muted">Downloads your list (${n} anime) in MAL's own export format. On MAL go to <a href="https://myanimelist.net/import.php" target="_blank" rel="noopener">myanimelist.net/import.php</a>, choose <b>MyAnimeList Import</b>, and upload the file.</p>
+      <label class="row" style="margin:8px 0"><input type="checkbox" id="ovr" checked> Overwrite entries already on MAL</label>
+      <button class="btn pri" id="exp">Download MAL import file</button>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <h3>Backup</h3>
+      <p class="muted">Full AniCrew backup (keeps notes and everything).</p>
+      <div class="row"><button class="btn" id="bk">Download backup (.json)</button><label class="btn">Restore backup<input type="file" id="rs" accept=".json" hidden></label></div>
+    </div>
+  </div>`;
+  $("#imp").onchange = async e => {
+    const f = e.target.files[0]; if(!f) return;
+    const msg = $("#imp-msg"); msg.textContent = "Reading…";
+    try{
+      const text = await readMaybeGz(f);
+      const parsed = parseMalXml(text);
+      if(!parsed.length) throw new Error("No anime entries found in that file.");
+      const mode = document.querySelector('input[name=mode]:checked').value;
+      const base = mode === "replace" ? {} : {...myEntries()};
+      for(const p of parsed) base[p.id] = p.e;
+      const missing = parsed.filter(p=>!anime(p.id)).length;
+      state.ioMsg = `<span style="color:var(--good)">Imported ${parsed.length} anime.</span>${missing?` ${missing} aren't in the catalog yet (re-run build_catalog.py) — they're kept with their titles.`:""}`;
+      await store.replaceEntries(base);
+      toast(`Imported ${parsed.length} anime`);
+    }catch(err){ state.ioMsg = `<span style="color:var(--bad)">${esc(err.message)}</span>`; }
+    const m2 = $("#imp-msg"); if(m2) m2.innerHTML = state.ioMsg;
+    e.target.value = "";
+  };
+  $("#exp").onclick = () => {
+    const u = state.users[state.me.uid];
+    download(`anicrew_mal_import_${today()}.xml`, buildMalXml(u, $("#ovr").checked), "application/xml");
+  };
+  $("#bk").onclick = () => {
+    const u = state.users[state.me.uid];
+    download(`anicrew_backup_${today()}.json`, JSON.stringify({app:"AniCrew", v:1, name:u.name, entries:u.entries||{}}, null, 1), "application/json");
+  };
+  $("#rs").onchange = async e => {
+    const f = e.target.files[0]; if(!f) return;
+    try{
+      const d = JSON.parse(await f.text());
+      if(!d.entries) throw new Error("Not an AniCrew backup");
+      if(!confirm(`Replace your list with ${Object.keys(d.entries).length} entries from this backup?`)) return;
+      await store.replaceEntries(d.entries); toast("Backup restored");
+    }catch(err){ toast(err.message, 4000); }
+    e.target.value = "";
+  };
+}
+
+async function readMaybeGz(file){
+  const head = new Uint8Array(await file.slice(0,2).arrayBuffer());
+  if(head[0] === 0x1f && head[1] === 0x8b){
+    if(!("DecompressionStream" in window)) throw new Error("This browser can't unzip .gz — unzip it first and pick the .xml.");
+    return await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  }
+  return await file.text();
+}
+function parseMalXml(text){
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if(doc.querySelector("parsererror")) throw new Error("That file isn't valid XML.");
+  const out = [];
+  for(const n of doc.querySelectorAll("anime")){
+    const g = tag => (n.querySelector(tag)?.textContent || "").trim();
+    const id = parseInt(g("series_animedb_id"));
+    if(!id) continue;
+    const s = MAL_STATUS_FROM_TEXT[g("my_status").toLowerCase()] || 6;
+    const date = d => (d && d !== "0000-00-00" && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : "";
+    const e = {s, sc: parseInt(g("my_score"))||0, ep: parseInt(g("my_watched_episodes"))||0, u: Date.now()};
+    const sd = date(g("my_start_date")), fd = date(g("my_finish_date")), rw = parseInt(g("my_times_watched"))||0, notes = g("my_comments");
+    if(sd) e.sd = sd; if(fd) e.fd = fd; if(rw) e.rw = rw; if(notes) e.n = notes;
+    if(!anime(id)) e.t = g("series_title");
+    out.push({id, e});
+  }
+  return out;
+}
+function buildMalXml(u, overwrite){
+  const cdata = s => `<![CDATA[${String(s||"").replace(/]]>/g,"]]]]><![CDATA[>")}]]>`;
+  const entries = Object.entries(u.entries||{});
+  const cnt = s => entries.filter(([,e])=>e.s===s).length;
+  const items = entries.map(([id,e]) => {
+    const a = anime(id);
+    return `  <anime>
+    <series_animedb_id>${+id}</series_animedb_id>
+    <series_title>${cdata(a ? a.t : e.t)}</series_title>
+    <series_type>${esc(a?.ty || "")}</series_type>
+    <series_episodes>${a?.ep || 0}</series_episodes>
+    <my_id>0</my_id>
+    <my_watched_episodes>${e.ep||0}</my_watched_episodes>
+    <my_start_date>${e.sd || "0000-00-00"}</my_start_date>
+    <my_finish_date>${e.fd || "0000-00-00"}</my_finish_date>
+    <my_rated></my_rated>
+    <my_score>${e.sc||0}</my_score>
+    <my_storage></my_storage>
+    <my_storage_value>0.00</my_storage_value>
+    <my_status>${STATUS[e.s] || "Plan to Watch"}</my_status>
+    <my_comments>${cdata(e.n)}</my_comments>
+    <my_times_watched>${e.rw||0}</my_times_watched>
+    <my_rewatch_value></my_rewatch_value>
+    <my_priority>LOW</my_priority>
+    <my_tags>${cdata("")}</my_tags>
+    <my_rewatching>0</my_rewatching>
+    <my_rewatching_ep>0</my_rewatching_ep>
+    <my_discuss>1</my_discuss>
+    <my_sns>default</my_sns>
+    <update_on_import>${overwrite?1:0}</update_on_import>
+  </anime>`;
+  }).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8" ?>
+<myanimelist>
+  <myinfo>
+    <user_id></user_id>
+    <user_name>${esc(u.name||"")}</user_name>
+    <user_export_type>1</user_export_type>
+    <user_total_anime>${entries.length}</user_total_anime>
+    <user_total_watching>${cnt(1)}</user_total_watching>
+    <user_total_completed>${cnt(2)}</user_total_completed>
+    <user_total_onhold>${cnt(3)}</user_total_onhold>
+    <user_total_dropped>${cnt(4)}</user_total_dropped>
+    <user_total_plantowatch>${cnt(6)}</user_total_plantowatch>
+  </myinfo>
+${items}
+</myanimelist>
+`;
+}
+
+/* =========================================================
+   SETTINGS
+   ========================================================= */
+function renderSettings(){
+  const u = state.users[state.me.uid];
+  $("#app").innerHTML = `<h2>Settings</h2><div class="card-box" style="max-width:520px">
+    <label class="muted" style="display:block;margin-bottom:12px">Display name<br><input type="text" id="nm" value="${esc(u?.name||"")}" style="width:100%;margin-top:4px"></label>
+    <label class="muted" style="display:block;margin-bottom:12px">Titles<br>
+      <select id="tl" style="margin-top:4px"><option value="en" ${state.titleLang==="en"?"selected":""}>English when available</option><option value="ro" ${state.titleLang==="ro"?"selected":""}>Romaji (MAL default)</option></select></label>
+    <button class="btn pri" id="sv">Save</button>
+    <p class="muted" style="font-size:12px;margin-top:16px">Catalog: ${state.catalog.length.toLocaleString()} anime${state.built?`, built ${esc(state.built)}`:""}. Storage: ${store.mode==="firebase"?"Firebase (shared)":"this browser only"}.</p>
+  </div>`;
+  $("#sv").onclick = async () => {
+    state.titleLang = $("#tl").value; localStorage.setItem("ac-titleLang", state.titleLang);
+    const name = $("#nm").value.trim();
+    if(name && name !== u.name) await store.setProfile({name});
+    toast("Saved");
+  };
+}
+
+/* =========================================================
+   ANIME DETAIL MODAL
+   ========================================================= */
+let modalId = null;
+function openAnime(id){ modalId = +id; drawModal(); loadSynopsis(+id); }
+function closeModal(){ modalId = null; $("#modal-root").innerHTML = ""; }
+function refreshModal(){
+  if(modalId == null) return;
+  const ae = document.activeElement;
+  if(ae && ae.closest && ae.closest(".modal") && (ae.tagName === "TEXTAREA" || ae.type === "text")) return; // don't wipe typing
+  drawModal();
+}
+function drawModal(){
+  const id = modalId, a = anime(id), e = myEntries()[id];
+  const c = state.crew.get(id), cs = crewScore(id);
+  const title = titleOf(a, e?.t);
+  const alt = a ? [a.t, a.e, a.j].filter(x => x && x !== title).join(" · ") : "";
+  const syn = state.synCache.get(id);
+  const people = (c?.people || []).map(p => ({...p, u: state.users[p.uid]})).filter(p=>p.u).sort((x,y)=>(y.sc||0)-(x.sc||0));
+  const total = a?.ep || 0;
+  const keepScroll = $("#mbg")?.scrollTop || 0;
+  $("#modal-root").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <button class="mx" id="mx">×</button>
+    <div class="mbody">
+      <div><div class="poster" style="background-image:url('${esc(imgOf(a))}')"></div>
+        <a class="btn sm" style="display:block;text-align:center;margin-top:10px;text-decoration:none" href="https://myanimelist.net/anime/${id}" target="_blank" rel="noopener">Open on MyAnimeList ↗</a></div>
+      <div>
+        <div class="mt">${esc(title)}</div>
+        <div class="malt">${esc(alt)}</div>
+        ${a ? `<div class="chips">
+          ${[a.ty, a.ep?a.ep+" episodes":"", AIR[a.st], a.se&&a.y?`${a.se[0].toUpperCase()+a.se.slice(1)} ${a.y}`:(a.y||""), a.rt, ...(a.stu||[])].filter(Boolean).map(x=>`<span class="chip">${esc(x)}</span>`).join("")}
+        </div><div class="chips">${(a.g||[]).map(g=>`<span class="chip" style="color:var(--accent2)">${esc(g)}</span>`).join("")}</div>` : `<p class="muted">Not in the catalog yet — re-run build_catalog.py.</p>`}
+        <div class="bigscores">
+          <div class="bs"><b style="color:var(--blue)">${a?.sc ? a.sc.toFixed(2) : "–"}</b><span>MAL · ${fmtNum(a?.sb)} users</span></div>
+          <div class="bs"><b>${a?.r ? "#"+a.r : "–"}</b><span>Ranked</span></div>
+          <div class="bs"><b>${fmtNum(a?.m)}</b><span>Members</span></div>
+          <div class="bs"><b style="color:var(--good)">${cs ? cs.toFixed(1) : "–"}</b><span>Crew · ${c?.n||0} scored</span></div>
+        </div>
+        <div class="syn">${syn === undefined ? `<span class="muted">Loading synopsis…</span>` : esc(syn || "No synopsis available.")}</div>
+
+        <div class="edit">
+          ${e ? `<div class="grid2">
+            <label>Status<select data-f="s" data-id="${id}">${STATUS_ORDER.map(s=>`<option value="${s}" ${e.s===s?"selected":""}>${STATUS[s]}</option>`).join("")}</select></label>
+            <label>Score<select data-f="sc" data-id="${id}"><option value="0">–</option>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<option ${e.sc===n?"selected":""}>${n}</option>`).join("")}</select></label>
+            <label>Episodes<div class="epbox"><input type="number" min="0" ${total?`max="${total}"`:""} value="${e.ep||0}" data-f="ep" data-id="${id}"><span class="muted">/ ${total||"?"}</span><button class="btn sm" data-plus="${id}">+1</button></div></label>
+            <label>Times rewatched<input type="number" min="0" value="${e.rw||0}" data-f="rw" data-id="${id}"></label>
+            <label>Started<input type="date" value="${e.sd||""}" data-f="sd" data-id="${id}"></label>
+            <label>Finished<input type="date" value="${e.fd||""}" data-f="fd" data-id="${id}"></label>
+          </div>
+          <label style="margin-top:10px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)">Notes<textarea rows="2" data-f="n" data-id="${id}">${esc(e.n||"")}</textarea></label>
+          <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" data-remove="${id}" style="color:var(--bad)">Remove from list</button></div>`
+          : `<div class="row"><b>Add to my list:</b>${STATUS_ORDER.map(s=>`<button class="btn sm" data-add="${id}" data-s="${s}">${STATUS[s]}</button>`).join("")}</div>`}
+        </div>
+
+        ${people.length ? `<div class="crewlist"><h3>Crew</h3>${people.map(p=>`<div class="cr">${avatar(p.u)}<span style="flex:1">${esc(p.u.name)}</span><span class="s${p.s}" style="font-size:12px">${STATUS[p.s]}${p.s!==2&&p.ep?` · ep ${p.ep}`:""}</span><b style="width:28px;text-align:right">${p.sc||"–"}</b></div>`).join("")}</div>` : ""}
+      </div>
+    </div></div></div>`;
+  $("#mbg").scrollTop = keepScroll;
+  $("#mx").onclick = closeModal;
+  $("#mbg").onclick = ev => { if(ev.target.id === "mbg") closeModal(); };
+}
+async function loadSynopsis(id){
+  if(state.synCache.has(id)) return;
+  try{
+    const r = await fetch(`https://api.jikan.moe/v4/anime/${id}`);
+    if(!r.ok) throw 0;
+    const d = (await r.json()).data;
+    state.synCache.set(id, (d.synopsis || "").replace(/\[Written by MAL Rewrite\]/g,"").trim());
+  }catch{ state.synCache.set(id, ""); }
+  if(modalId === id) drawModal();
+}
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
+
+/* =========================================================
+   GLOBAL EVENT DELEGATION
+   ========================================================= */
+document.addEventListener("click", e => {
+  const open = e.target.closest("[data-open]");
+  if(open && !e.target.closest("select,input,button")){ openAnime(open.dataset.open); return; }
+  const plus = e.target.closest("[data-plus]");
+  if(plus){ const id = plus.dataset.plus; updateEntry(id, {ep: (myEntries()[id]?.ep||0) + 1}); return; }
+  const add = e.target.closest("[data-add]");
+  if(add){ const id = +add.dataset.add; updateEntry(id, {s: +add.dataset.s, sc:0, ep:0}); toast(`Added to ${STATUS[+add.dataset.s]}`); return; }
+  const rm = e.target.closest("[data-remove]");
+  if(rm && confirm("Remove this anime from your list?")){ removeEntry(rm.dataset.remove); closeModal(); }
+});
+document.addEventListener("change", e => {
+  const el = e.target.closest("[data-f]"); if(!el) return;
+  const f = el.dataset.f, id = el.dataset.id;
+  let v = el.value;
+  if(["s","sc","ep","rw"].includes(f)) v = parseInt(v) || 0;
+  if(f === "s" && !STATUS[v]) return;
+  updateEntry(id, {[f]: v});
+});
+
+/* =========================================================
+   BOOT
+   ========================================================= */
+async function loadCatalog(){
+  try{
+    const r = await fetch("catalog.json", {cache:"no-cache"});
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    state.catalog = d.anime || d;
+    state.built = d.built || "";
+    for(const a of state.catalog) state.byId.set(a.i, a);
+    const gs = new Set(), ys = new Set();
+    for(const a of state.catalog){ (a.g||[]).forEach(g=>gs.add(g)); if(a.y) ys.add(a.y); }
+    genreList = [...gs].sort(); yearList = [...ys].sort((a,b)=>b-a);
+  }catch(e){ console.warn("catalog.json not loaded", e); }
+}
+(async () => {
+  await loadCatalog();
+  try{ await initStore(); }
+  catch(e){ $("#app").innerHTML = `<div class="card-box"><h2>Couldn't connect</h2><p class="muted">${esc(e.message)}</p></div>`; }
+})();
+</script>
+</body>
+</html>
